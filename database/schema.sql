@@ -19,7 +19,7 @@ create table public.guestbook_entries (
   id          uuid primary key default gen_random_uuid(),
   name        text not null check (char_length(btrim(name)) between 2 and 60),
   message     text not null check (char_length(btrim(message)) between 3 and 500),
-  status      text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  status      text not null default 'approved' check (status in ('pending', 'approved', 'rejected')),
   created_at  timestamptz not null default now(),
   reviewed_at timestamptz,
   reviewed_by uuid references auth.users (id) on delete set null
@@ -70,7 +70,9 @@ end;
 $$;
 revoke all on function public.is_admin() from public, anon, authenticated;
 
--- Every new message: cleaned, forced to "pending", checked for links, and rate limited.
+-- Every new message: cleaned, checked for links, rate limited, and published at once.
+-- The time is taken after waiting for the lock: the order of the times is the order of acceptance, so a place never moves back.
+-- (\x instead of \u in the patterns: the same characters, but some tools decode \u before the file reaches the database.)
 create function private.guestbook_before_insert()
 returns trigger
 language plpgsql
@@ -78,7 +80,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  invisible constant text := '[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]';
+  invisible constant text := '[\x00AD\x061C\x180E\x200B-\x200F\x202A-\x202E\x2060-\x2064\x2066-\x2069\xFEFF]';
   link constant text := '(https?:|//|www\.|[a-z0-9-]+\.(com|net|org|info|biz|io|co|me|dz|fr|ly|xyz|online|site|shop|store|top|link|click|app|dev|ru|cn|tk|gg|tv|cc|uk|de|ma|tn)(?![a-z0-9]))';
   headers json;
   address text;
@@ -87,15 +89,15 @@ declare
   per_ip_day int;
   total_10min int;
 begin
-  new.status := 'pending';
-  new.created_at := now();
+  new.status := 'approved';
+  new.created_at := clock_timestamp();
   new.reviewed_at := null;
   new.reviewed_by := null;
 
-  new.name := btrim(regexp_replace(regexp_replace(new.name, invisible, '', 'g'), '[\u0001-\u0020\u007F-\u00A0]+', ' ', 'g'));
+  new.name := btrim(regexp_replace(regexp_replace(new.name, invisible, '', 'g'), '[\x0001-\x0020\x007F-\x00A0]+', ' ', 'g'));
   new.message := replace(replace(new.message, E'\r\n', E'\n'), E'\r', E'\n');
   new.message := regexp_replace(new.message, invisible, '', 'g');
-  new.message := regexp_replace(new.message, '[\u0001-\u0009\u000B-\u0020\u007F-\u00A0]+', ' ', 'g');
+  new.message := regexp_replace(new.message, '[\x0001-\x0009\x000B-\x0020\x007F-\x00A0]+', ' ', 'g');
   new.message := regexp_replace(new.message, ' ?\n ?', E'\n', 'g');
   new.message := btrim(regexp_replace(new.message, '\n{3,}', E'\n\n', 'g'), E' \n');
 
@@ -117,6 +119,7 @@ begin
 
   -- One at a time, so parallel requests cannot slip past the count.
   perform pg_catalog.pg_advisory_xact_lock(20261224);
+  new.created_at := clock_timestamp();
 
   select encode(extensions.digest(s.value || address, 'sha256'), 'hex') into hash
     from private.app_settings s where s.key = 'ip_salt';
@@ -176,3 +179,11 @@ revoke all on function private.guestbook_before_update() from public, anon, auth
 create trigger guestbook_before_update
   before update on public.guestbook_entries
   for each row execute function private.guestbook_before_update();
+
+-- What the page shows: published messages with their place, 1 for the first one sent. The place is computed on every
+-- read, so it stays right after a deletion. The view runs with the reader's own rights (row level security applies).
+create view public.guestbook_wall with (security_invoker = true) as
+  select id, name, message, created_at, row_number() over (order by created_at, id) as place
+  from public.guestbook_entries
+  where status = 'approved';
+revoke all on table public.guestbook_wall from public, anon, authenticated;

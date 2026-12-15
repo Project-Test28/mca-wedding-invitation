@@ -1,3 +1,2 @@
--- Removes what `npm run test:rls` leaves behind: messages whose name starts with TEST-, and the rate limit counters.
+-- Removes test messages only: those whose name starts with TEST-. Messages from real guests are never touched.
 delete from public.guestbook_entries where name like 'TEST-%';
-truncate private.guestbook_rate_limits;

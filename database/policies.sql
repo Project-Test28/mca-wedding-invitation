@@ -1,5 +1,5 @@
 -- MCA Wedding Invitation: row level security and explicit grants.
--- Same content as supabase/migrations/*_policies.sql (checked by: npm run sql:check).
+-- The final state after all files of supabase/migrations (checked by: npm run sql:check).
 -- Run after schema.sql.
 
 alter table public.admin_users enable row level security;
@@ -25,9 +25,9 @@ create policy "read approved, admin reads all" on public.guestbook_entries
   for select to anon, authenticated
   using (status = 'approved' or (select public.is_admin()));
 
-create policy "anyone sends a pending message" on public.guestbook_entries
+create policy "anyone sends a message" on public.guestbook_entries
   for insert to anon, authenticated
-  with check (status = 'pending' and reviewed_at is null and reviewed_by is null);
+  with check (status = 'approved' and reviewed_at is null and reviewed_by is null);
 
 create policy "admin reviews" on public.guestbook_entries
   for update to authenticated
@@ -41,3 +41,9 @@ create policy "admin deletes" on public.guestbook_entries
 -- private.*: closed to the API at schema level; the explicit policies state the intent.
 create policy "no api access" on private.guestbook_rate_limits for all to anon, authenticated using (false) with check (false);
 create policy "no api access" on private.app_settings for all to anon, authenticated using (false) with check (false);
+
+-- guestbook_wall: read only, with the reader's own rights.
+grant select on table public.guestbook_wall to anon, authenticated;
+
+-- Supabase Realtime tells open pages about new messages. It checks the same row level security for each listener.
+alter publication supabase_realtime add table public.guestbook_entries;
