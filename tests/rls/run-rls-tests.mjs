@@ -1,7 +1,9 @@
 /**
  * Real permission tests against the real Supabase project, with nothing but the public key a visitor has.
  *   npm run test:rls
- * Visitors cannot delete anything, so run database/cleanup-test-data.sql (Supabase SQL editor or MCP) before and after.
+ * Messages are online the moment they are sent, so every message here is one the database has to refuse: nothing is
+ * stored, and nothing needs cleaning afterwards. Accepted messages, the numbering and the limits of 50, 300 and 500
+ * are tested in database/rls-tests.sql, inside a transaction that is rolled back.
  */
 import path from 'node:path';
 import { loadEnv } from 'vite';
@@ -36,6 +38,7 @@ const entries = '/rest/v1/guestbook_entries';
 const insert = (body, headers) => api('POST', entries, { body, headers: { prefer: 'return=minimal', ...headers } });
 const refused = ({ status }) => status === 401 || status === 403;
 const noRows = ({ status, data }) => status === 200 && Array.isArray(data) && data.length === 0;
+const wall = '/rest/v1/guestbook_wall';
 
 async function check(name, request, accept) {
   const answer = await request();
@@ -47,12 +50,9 @@ async function check(name, request, accept) {
 
 const valid = (n) => ({ name: `${run}-${n}`, message: `TEST- رسالة اختبار رقم ${n}` });
 
-// Refused before they count towards the rate limit
-await check(
-  'visitor cannot publish directly (status = approved)',
-  () => insert({ ...valid('a'), status: 'approved' }),
-  refused,
-);
+// Writing: only a name and a message, and only good ones
+for (const status of ['approved', 'pending', 'rejected'])
+  await check(`visitor cannot choose the status (${status})`, () => insert({ ...valid('a'), status }), refused);
 await check(
   'visitor cannot set reviewed_by',
   () => insert({ ...valid('b'), reviewed_by: crypto.randomUUID() }),
@@ -75,16 +75,22 @@ await check(
   ({ status, data }) => status === 422 && data?.message === 'LINKS_NOT_ALLOWED',
 );
 
-// Sending and reading
 await check(
-  'visitor sends a message',
-  () => insert(valid(1)),
-  ({ status }) => status === 201,
+  'an empty message is refused',
+  () => insert({ ...valid('f'), message: '   ' }),
+  ({ status, code }) => status === 400 && code === '23514',
 );
+
+// Reading: published messages only, numbered without gaps
 await check(
-  'visitor cannot read it back',
-  () => api('GET', `${entries}?select=id,name,message&name=like.${run}*`),
-  noRows,
+  'the wall shows name, message, time and place, newest first, without gaps',
+  () => api('GET', `${wall}?select=*&order=place.desc&limit=1000`),
+  ({ status, data }) =>
+    status === 200 &&
+    data.every(
+      (entry, i) =>
+        Object.keys(entry).sort().join() === 'created_at,id,message,name,place' && entry.place === data[0].place - i,
+    ),
 );
 await check(
   'visitor sees no pending message at all',
@@ -96,20 +102,22 @@ await check(
   () => api('GET', `${entries}?select=id&status=eq.rejected`),
   noRows,
 );
-await check(
-  'visitor cannot approve',
-  () =>
-    api('PATCH', `${entries}?name=like.${run}*`, {
-      body: { status: 'approved' },
-      headers: { prefer: 'return=representation' },
-    }),
-  (r) => refused(r) || noRows(r),
-);
-await check(
-  'visitor cannot delete',
-  () => api('DELETE', `${entries}?name=like.${run}*`, { headers: { prefer: 'return=representation' } }),
-  (r) => refused(r) || noRows(r),
-);
+
+// Changing: never, whatever the message. The filter matches nothing even if the database allowed it.
+/** 55000: a numbered view accepts no changes from anybody, so the database stops before it looks at permissions. */
+const never = (answer) => refused(answer) || answer.code === '55000';
+const nobody = `id=eq.${crypto.randomUUID()}`;
+for (const [target, address] of [
+  ['a message', entries],
+  ['the wall', wall],
+]) {
+  await check(
+    `visitor cannot hide or edit ${target}`,
+    () => api('PATCH', `${address}?${nobody}`, { body: { name: 'TEST-x' } }),
+    never,
+  );
+  await check(`visitor cannot delete ${target}`, () => api('DELETE', `${address}?${nobody}`), never);
+}
 
 // Administration and private data
 await check(
@@ -140,30 +148,6 @@ for (const table of ['guestbook_rate_limits', 'app_settings']) {
   );
 }
 
-// Rate limit: 50 messages in 10 minutes from one address (the first one was sent above)
-const LIMIT = 50;
-await check(
-  `messages 2 to ${LIMIT} are accepted`,
-  async () => {
-    for (let n = 2; n <= LIMIT; n++) {
-      const answer = await insert(valid(n));
-      if (answer.status !== 201) return { ...answer, data: { refusedAt: n, answer: answer.data } };
-    }
-    return { status: 201, data: null, code: '' };
-  },
-  ({ status }) => status === 201,
-);
-await check(
-  `message ${LIMIT + 1} within 10 minutes is refused`,
-  () => insert(valid(LIMIT + 1)),
-  ({ status, data }) => status === 429 && data?.message === 'RATE_LIMIT',
-);
-await check(
-  'a forged address does not reset the limit',
-  () => insert(valid(LIMIT + 2), { 'x-forwarded-for': '203.0.113.7', 'x-real-ip': '203.0.113.7' }),
-  ({ status }) => status === 429,
-);
-
 const failed = results.filter((ok) => !ok).length;
 console.log(`\n${results.length - failed} passed, ${failed} failed`);
 const settings = await api('GET', '/auth/v1/settings');
@@ -172,5 +156,4 @@ console.log(
     ? 'Public sign-up is closed.'
     : 'WARNING: public sign-up is still open in Supabase (Authentication > Sign In / Providers > Allow new users to sign up).',
 );
-console.log('Now run database/cleanup-test-data.sql');
 process.exit(failed ? 1 : 0);

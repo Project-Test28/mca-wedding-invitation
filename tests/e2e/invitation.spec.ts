@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { wedding } from '../../src/config/wedding';
 import { expect, NO_SUPABASE, openInvitation, scrollThrough, test } from './helpers';
 
-const START = Date.parse('2026-12-24T18:00:00+01:00');
+const START = Date.parse('2026-12-24T13:00:00+01:00');
 const digits = (page: Page) => page.locator('.countdown__value').allInnerTexts();
 
 test.describe('countdown', () => {
@@ -41,17 +42,17 @@ test('shows the approved names, verse, date and programme', async ({ page }) => 
   await expect(page).toHaveTitle('دعوة زفاف عبد الله كلكولي');
   await expect(page.locator('.hero__groom')).toHaveText('عبد الله كلكولي');
   await expect(page.locator('.hero__bride')).toHaveText('الاسم سرّ من أسرار الدولة');
-  await expect(page.getByText('وَجَعَلَ بَيْنَكُم مَّوَدَّةً وَرَحْمَةً')).toBeVisible();
+  // The verse against the config, and the config against the owner's text: tests/unit/config.test.ts
+  expect(await page.locator('.hero__verse p').evaluate((verse) => verse.textContent)).toBe(wedding.texts.verse);
+  await expect(page.locator('.hero__verse cite')).toHaveText('[الروم: 21]');
   for (const text of ['الخميس', '24', 'ديسمبر 2026'])
     await expect(page.locator('.date').getByText(text, { exact: true })).toBeVisible();
   await expect(page.locator('a[href*="admin"]')).toHaveCount(0);
-  await expect(page.locator('.timeline__card')).toContainText([
-    'وصول المعازيم',
-    'وصول العروس',
-    'كتب الكتاب',
-    'بداية الحفل',
-  ]);
-  await expect(page.locator('.timeline__card')).toContainText(['6:00', '6:30', '7:00', '7:30']);
+  await expect(page.locator('.timeline__time')).toHaveText(['13:00', '15:00', '17:00']);
+  await expect(page.locator('.timeline__card h3')).toHaveText(['وصول المعازيم', 'وصول العروس', 'مأدبة العشاء']);
+  await expect(page.locator('.timeline__card p').last()).toHaveText('نتشارك المائدة في أجواء عائلية دافئة');
+  await expect(page.locator('.timeline__node svg')).toHaveCount(3);
+  await expect(page.locator('body')).not.toContainText(/بداية الحفل|كتب الكتاب|مساءً/);
 });
 
 test('map and buttons use the exact place', async ({ page, browserName, isMobile }) => {
@@ -132,17 +133,95 @@ test.describe('guestbook', () => {
     expect(db.inserts).toEqual([]);
   });
 
-  test('sends a clean message and thanks the guest', async ({ page, db }) => {
+  test('publishes a message at once, on top of the list', async ({ page, db }) => {
+    db.seed('approved', 4);
     await openInvitation(page);
     await name(page).fill('  سمير   بن علي ');
     await message(page).fill('ألف مبروك​ للعروسين!  ');
     await page.waitForTimeout(3100);
     await send(page);
-    await expect(page.getByText('شكرًا لك! وصلت تهنئتك، وستظهر بعد مراجعتها.')).toBeVisible();
+    await expect(page.getByText('شكرًا لك! نُشرت تهنئتك', { exact: true })).toBeVisible();
     expect(db.inserts).toEqual([{ name: 'سمير بن علي', message: 'ألف مبروك للعروسين!' }]);
     await expect(name(page)).toHaveValue('');
     await expect(message(page)).toHaveValue('');
-    await expect(page.locator('.entry__message')).toHaveCount(0); // still waiting for review
+    const top = page.locator('.entry').first();
+    await expect(top.locator('.entry__message')).toHaveText('ألف مبروك للعروسين!');
+    await expect(top.locator('.entry__name')).toHaveText('سمير بن علي');
+    await expect(top.locator('.entry__place')).toHaveText('التهنئة رقم 5');
+    await expect(top).toBeInViewport();
+    await expect(page.locator('.entry[data-own]')).toHaveCount(1); // only the guest's own message is highlighted
+    await expect(top).toHaveAttribute('data-own', 'true');
+    await expect(page.locator('#guestbook')).not.toContainText(/مراجع|موافق/);
+    await page.reload();
+    await page.locator('#guestbook').scrollIntoViewIfNeeded();
+    await expect(page.locator('.entry__message').first()).toHaveText('ألف مبروك للعروسين!');
+    await expect(page.locator('.entry[data-own]')).toHaveCount(0);
+  });
+
+  test('the very first guest gets the golden badge', async ({ page, db }) => {
+    await openInvitation(page);
+    await expect(page.locator('.podium__place[data-empty]')).toHaveCount(3);
+    await name(page).fill('أول ضيف');
+    await message(page).fill('ألف مبروك للعروسين');
+    await page.waitForTimeout(3100);
+    await send(page);
+    await expect(page.locator('.entry .entry__place')).toHaveText(['أول تهنئة']);
+    await expect(page.locator('.podium__place[data-place="1"] .podium__name')).toHaveText('أول ضيف');
+    await expect(page.locator('.podium__place[data-empty]')).toHaveCount(2);
+    expect(db.entries).toHaveLength(1);
+  });
+
+  test('other guests see a new message without reloading, and a deleted one disappears', async ({ page, db }) => {
+    db.seed('approved', 4);
+    await openInvitation(page);
+    expect(db.listening).toBe(0); // no connection before the section is on the screen
+    await page.locator('.guestbook__list').scrollIntoViewIfNeeded();
+    await expect.poll(() => db.listening).toBe(1);
+    await expect(page.locator('.entry')).toHaveCount(4);
+    db.receive('زائر آخر', 'رسالة من هاتف آخر');
+    await expect(page.locator('.entry').first()).toContainText('رسالة من هاتف آخر');
+    await expect(page.locator('.entry__place').first()).toHaveText('التهنئة رقم 5');
+    await expect(page.locator('.entry[data-own]')).toHaveCount(0);
+    db.remove(({ name: guest }) => guest === 'ضيف 4'); // the oldest one: everybody moves up one place
+    await expect(page.locator('.entry__place')).toHaveText(['التهنئة رقم 4', 'ثالث تهنئة', 'ثاني تهنئة', 'أول تهنئة']);
+    await expect(page.locator('.podium__name')).toHaveText(['ضيف 3', 'ضيف 2', 'ضيف 1']);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect.poll(() => db.listening).toBe(0);
+  });
+
+  test('where live connections are blocked, the list refreshes every 30 seconds while it is on the screen', async ({
+    page,
+    db,
+  }) => {
+    db.realtime = false;
+    db.seed('approved', 2);
+    const start = Date.now();
+    await page.clock.install({ time: start });
+    await openInvitation(page);
+    await page.locator('.guestbook__list').scrollIntoViewIfNeeded();
+    await expect(page.locator('.entry')).toHaveCount(2);
+    await page.clock.pauseAt(start + 60_000); // from here on, only the test moves the clock
+    // Every refresh asks twice: for the newest messages and for the first three.
+    const passRefresh = async () => {
+      const asked = db.reads;
+      while (db.reads < asked + 2) {
+        await page.clock.runFor(1_000);
+        await page.waitForTimeout(30); // the question travels outside the page's clock
+      }
+    };
+    await passRefresh(); // may still belong to the jump of the clock above
+    await passRefresh(); // the next one is now 30 seconds away
+    db.receive('زائر آخر', 'رسالة من هاتف آخر');
+    await page.clock.runFor(27_000);
+    await expect(page.locator('.entry')).toHaveCount(2);
+    await page.clock.runFor(4_000);
+    await expect(page.locator('.entry')).toHaveCount(3);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(page.locator('.guestbook__list')).not.toBeInViewport();
+    await page.clock.runFor(1_000);
+    const asked = db.reads;
+    await page.clock.runFor(95_000);
+    expect(db.reads).toBe(asked);
   });
 
   test('stops robots: too fast, or the hidden field is filled', async ({ page, db }) => {
@@ -187,19 +266,29 @@ test.describe('guestbook', () => {
     await expect(message(page)).toHaveValue('ألف مبروك للعروسين');
   });
 
-  test('lists approved messages as plain text, page by page', async ({ page, db }) => {
+  test('lists published messages as plain text, numbered, newest first, page by page', async ({ page, db }) => {
     db.seed('approved', 12);
-    db.seed('pending', 2, 'رسالة لم تُراجع');
+    db.seed('rejected', 2, 'رسالة مخفية');
     db.entries[0]!.message = '<img src=x onerror="document.title=1"> مبروك';
     await openInvitation(page);
     await page.locator('#guestbook').scrollIntoViewIfNeeded();
     await expect(page.locator('.entry__message').first()).toHaveText('<img src=x onerror="document.title=1"> مبروك');
-    expect(await page.locator('.entry__message').count()).toBeLessThan(12);
     await expect(page.locator('.entry img')).toHaveCount(0);
+    const places = page.locator('.entry__place');
+    const numbers = [12, 11, 10, 9, 8, 7, 6, 5, 4].map((n) => `التهنئة رقم ${n}`);
+    await expect(places).toHaveText([...numbers, 'ثالث تهنئة']);
+    await expect(page.getByRole('heading', { name: 'أوائل المهنّئين' })).toBeVisible();
+    await expect(page.locator('.podium__label')).toHaveText(['أول تهنئة', 'ثاني تهنئة', 'ثالث تهنئة']);
+    await expect(page.locator('.podium__name')).toHaveText(['ضيف 12', 'ضيف 11', 'ضيف 10']);
     await page.getByRole('button', { name: 'عرض المزيد' }).click();
-    await expect(page.locator('.entry__message')).toHaveCount(12);
+    await expect(places).toHaveText([...numbers, 'ثالث تهنئة', 'ثاني تهنئة', 'أول تهنئة']);
     await expect(page.getByRole('button', { name: 'عرض المزيد' })).toHaveCount(0);
-    await expect(page.getByText('رسالة لم تُراجع')).toHaveCount(0);
+    await expect(page.getByText('رسالة مخفية')).toHaveCount(0);
+
+    // Gold, green and red: the middle of each badge tells its colour.
+    const tone = (place: number) =>
+      page.locator(`.entry__place[data-place="${place}"]`).evaluate((badge) => getComputedStyle(badge).backgroundImage);
+    expect(new Set([await tone(1), await tone(2), await tone(3)]).size).toBe(3);
   });
 
   test('has a friendly empty state', async ({ page }) => {

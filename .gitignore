@@ -5,6 +5,7 @@ node_modules/
 dist/
 dist-ssr/
 coverage/
+*.tsbuildinfo
 test-results/
 playwright-report/
 blob-report/
@@ -44,6 +45,7 @@ supabase/.temp/
 /FINAL_REPORT_AR.md
 /ACTION_REQUIRED_AR.md
 /DEPLOY_REPORT_AR.md
+/UPDATE_REPORT_AR.md
 /docs/ORIGINAL_BRIEF_AR.md
 /docs/MASTER_SPEC.md
 /documentation/DESIGN_REVIEW_AR.md

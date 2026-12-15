@@ -1,4 +1,4 @@
-import { test as base, expect, type Page, type Route } from '@playwright/test';
+import { test as base, expect, type Page, type Route, type WebSocketRoute } from '@playwright/test';
 
 export { expect };
 export const OWNER = 'manager@example.com';
@@ -13,6 +13,9 @@ interface Entry {
   created_at: string;
 }
 
+/** The fields a visitor receives, and the place the view public.guestbook_wall adds. */
+const shown = ({ id, name, message, created_at }: Entry) => ({ id, name, message, created_at });
+
 interface Failure {
   status: number;
   body: object;
@@ -24,11 +27,16 @@ export class FakeSupabase {
   isAdmin = true;
   password = 'the-right-password';
   inserts: unknown[] = [];
+  /** How many times a page has asked for the list. */
+  reads = 0;
   insertError: Failure | null = null;
   passwordError: Failure | null = null;
   refuseChanges = false;
   newPassword: string | null = null;
   offline = false;
+  /** False: the live connection is refused, as on networks that block WebSockets. */
+  realtime = true;
+  private listeners = new Map<WebSocketRoute, { topic: string; joinRef: string }>();
   private waiting: Promise<void> = Promise.resolve();
   release: () => void = () => {};
 
@@ -50,8 +58,76 @@ export class FakeSupabase {
     }
   }
 
-  async attach(page: Page) {
-    await page.route('https://e2e-test.supabase.co/**', (route) => this.answer(route));
+  async attach(page: Page, rest = 'https://e2e-test.supabase.co/**', live = /^wss:\/\/e2e-test\.supabase\.co\//) {
+    await page.route(rest, (route) => this.answer(route));
+    await page.routeWebSocket(live, (socket) => this.talk(socket));
+  }
+
+  get listening() {
+    return this.listeners.size;
+  }
+
+  /** Supabase Realtime, as far as the guestbook needs it. Messages are [join_ref, ref, topic, event, payload]. */
+  private talk(socket: WebSocketRoute) {
+    socket.onMessage((text) => {
+      const [joinRef, ref, topic, event, payload] = JSON.parse(String(text)) as [string, string, string, string, never];
+      const reply = (status: string, response: object) =>
+        socket.send(JSON.stringify([joinRef, ref, topic, 'phx_reply', { status, response }]));
+      if (event !== 'phx_join') {
+        if (event === 'phx_leave') this.listeners.delete(socket);
+        return reply('ok', {});
+      }
+      if (!this.realtime) return reply('error', { reason: 'refused' });
+      const { config } = payload as { config: { postgres_changes: object[] } };
+      this.listeners.set(socket, { topic, joinRef });
+      reply('ok', { postgres_changes: config.postgres_changes.map((change, i) => ({ ...change, id: i + 1 })) });
+    });
+    socket.onClose(() => this.listeners.delete(socket));
+  }
+
+  private announce(type: 'INSERT' | 'DELETE', record: object) {
+    const data = {
+      schema: 'public',
+      table: 'guestbook_entries',
+      type,
+      commit_timestamp: new Date().toISOString(),
+      columns: [{ name: 'id', type: 'uuid' }],
+      record: type === 'INSERT' ? record : {},
+      old_record: type === 'DELETE' ? record : {},
+      errors: null,
+    };
+    for (const [socket, { topic, joinRef }] of this.listeners)
+      socket.send(JSON.stringify([joinRef, null, topic, 'postgres_changes', { ids: [1], data }]));
+  }
+
+  /** A message from another guest: published at once, like in the database. */
+  receive(name: string, message: string): Entry {
+    const last = Math.max(0, ...this.entries.map((entry) => Date.parse(entry.created_at)));
+    const entry: Entry = {
+      id: crypto.randomUUID(),
+      name,
+      message,
+      status: 'approved',
+      created_at: new Date(Math.max(Date.now(), last + 1)).toISOString(),
+    };
+    this.entries.push(entry);
+    this.announce('INSERT', { id: entry.id });
+    return entry;
+  }
+
+  remove(gone: (entry: Entry) => boolean) {
+    const removed = this.entries.filter(gone);
+    this.entries = this.entries.filter((entry) => !removed.includes(entry));
+    removed.forEach(({ id }) => this.announce('DELETE', { id }));
+    return removed;
+  }
+
+  /** public.guestbook_wall: published messages, numbered in the order of sending. */
+  private wall() {
+    return this.entries
+      .filter(({ status }) => status === 'approved')
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map((entry, i) => ({ ...shown(entry), place: i + 1 }));
   }
 
   async answer(route: Route) {
@@ -62,7 +138,7 @@ export class FakeSupabase {
     const method = request.method();
     const headers = {
       'access-control-allow-origin': '*',
-      'access-control-allow-methods': 'GET, POST, PATCH, DELETE, PUT, HEAD, OPTIONS',
+      'access-control-allow-methods': 'GET, POST, DELETE, PUT, OPTIONS',
       'access-control-allow-headers': request.headers()['access-control-request-headers'] ?? '*',
       'access-control-expose-headers': 'content-range',
     };
@@ -78,31 +154,34 @@ export class FakeSupabase {
     if (url.pathname.startsWith('/auth/v1/'))
       return this.answerAuth(route, url.pathname.slice(9), method, json, headers);
     if (url.pathname === '/rest/v1/rpc/is_admin') return json(this.isAdmin);
+    const limit = Number(url.searchParams.get('limit') ?? 1000);
+    const rows = (all: object[]) =>
+      json(all.slice(0, limit), 200, {
+        'content-range': `${all.length ? `0-${Math.min(limit, all.length) - 1}` : '*'}/${all.length}`,
+      });
+
+    if (url.pathname === '/rest/v1/guestbook_wall' && method === 'GET') {
+      this.reads++;
+      const upTo = Number(url.searchParams.get('place')?.replace('lte.', '') ?? Infinity);
+      const wall = this.wall().filter(({ place }) => place <= upTo);
+      return rows(url.searchParams.get('order') === 'place.desc' ? wall.reverse() : wall);
+    }
     if (url.pathname !== '/rest/v1/guestbook_entries')
       return json({ message: `unexpected ${method} ${url.pathname}` }, 500);
-
-    const filter = (key: string) => url.searchParams.get(key)?.replace(/^eq\./, '');
-    const matches = this.entries.filter(
-      (entry) =>
-        (!filter('status') || entry.status === filter('status')) && (!filter('id') || entry.id === filter('id')),
-    );
     if (method === 'POST') {
       if (this.insertError) return json(this.insertError.body, this.insertError.status);
-      this.inserts.push(request.postDataJSON());
-      return route.fulfill({ status: 201, headers });
+      const sent = request.postDataJSON() as { name: string; message: string };
+      this.inserts.push(sent);
+      return json(shown(this.receive(sent.name, sent.message)), 201);
     }
-    if (method === 'PATCH' || method === 'DELETE') {
+    if (method === 'DELETE') {
       if (this.refuseChanges) return json([]);
-      if (method === 'PATCH') matches.forEach((entry) => Object.assign(entry, request.postDataJSON()));
-      else this.entries = this.entries.filter((entry) => !matches.includes(entry));
-      return json(matches.map(({ id }) => ({ id })));
+      const id = url.searchParams.get('id')?.replace('eq.', '');
+      return json(this.remove((entry) => entry.id === id).map((entry) => ({ id: entry.id })));
     }
-    const total = { 'content-range': `${matches.length ? `0-${matches.length - 1}` : '*'}/${matches.length}` };
-    if (method === 'HEAD') return route.fulfill({ status: 200, headers: { ...headers, ...total } });
-    const offset = Number(url.searchParams.get('offset') ?? 0);
-    const limit = Number(url.searchParams.get('limit') ?? 1000);
-    const sorted = [...matches].sort((a, b) => b.created_at.localeCompare(a.created_at));
-    return json(sorted.slice(offset, offset + limit), 200, total);
+    if (method === 'GET' && url.searchParams.get('status') === 'neq.approved')
+      return rows(this.entries.filter(({ status }) => status !== 'approved').map(shown));
+    return json({ message: `unexpected ${method} ${url.pathname}${url.search}` }, 500);
   }
 
   private async answerAuth(

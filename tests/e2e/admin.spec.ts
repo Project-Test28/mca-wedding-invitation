@@ -6,8 +6,9 @@ const STRONG = 'Wedding-Night-2026!';
 const passwordField = (page: Page) => page.getByLabel('كلمة المرور', { exact: true });
 const emailField = (page: Page) => page.getByLabel('البريد الإلكتروني');
 const enter = (page: Page) => page.getByRole('button', { name: 'دخول' });
-const counts = async (page: Page) =>
-  (await page.locator('.tabs button').allInnerTexts()).map((text) => text.replace(/\D/g, ''));
+const cards = (page: Page) => page.locator('.review__card');
+const heading = (page: Page) => page.getByRole('heading', { level: 2 });
+const hiddenFilter = (page: Page) => page.getByRole('button', { name: /مخفية سابقًا/ });
 
 test.describe('sign-in', () => {
   test('starts empty, lets the browser remember the address, and has no recovery link', async ({ page }) => {
@@ -44,7 +45,7 @@ test.describe('sign-in', () => {
 
   test('sends away an account that is not an administrator', async ({ page, db }) => {
     db.isAdmin = false;
-    db.seed('pending', 1);
+    db.seed('approved', 1);
     await page.goto('admin');
     await emailField(page).fill(OWNER);
     await passwordField(page).fill('the-right-password');
@@ -57,48 +58,74 @@ test.describe('sign-in', () => {
 
 test.describe('dashboard', () => {
   test.beforeEach(async ({ db }) => {
-    db.seed('pending', 3);
-    db.seed('approved', 2);
-    db.seed('rejected', 1);
+    db.seed('approved', 5);
+    db.seed('rejected', 1, 'رسالة مخفية');
   });
 
-  test('reviews messages: approve, reject, delete', async ({ page, db }) => {
+  test('lists every published message, newest first, with its number and one action only', async ({ page }) => {
     await signIn(page);
-    await expect.poll(() => counts(page)).toEqual(['3', '2', '1', '6']);
-    const cards = page.locator('.review__card');
-    await cards.first().getByRole('button', { name: 'قبول' }).click();
-    await expect(page.getByText('نُشرت التهنئة')).toBeVisible();
-    await expect(cards).toHaveCount(2);
-    expect(db.entries[0]!.status).toBe('approved');
-    await cards.first().getByRole('button', { name: 'رفض' }).click();
-    await expect(page.getByText('رُفضت التهنئة')).toBeVisible();
-    expect(db.entries[1]!.status).toBe('rejected');
-    await cards.first().getByRole('button', { name: 'حذف' }).click();
+    await expect(heading(page)).toHaveText('التهاني المنشورة 5');
+    await expect(cards(page).locator('.entry__name')).toHaveText(['ضيف 1', 'ضيف 2', 'ضيف 3', 'ضيف 4', 'ضيف 5']);
+    await expect(cards(page).locator('.review__place')).toHaveText([5, 4, 3, 2, 1].map((n) => `التهنئة رقم ${n}`));
+    await expect(cards(page).getByRole('button')).toHaveText(Array(5).fill('حذف'));
+    await expect(page.getByRole('button', { name: /قبول|رفض/ })).toHaveCount(0);
+    await expect(page.getByText(/مراجعة/)).toHaveCount(0);
+  });
+
+  test('deletes after a confirmation, and the numbers follow', async ({ page, db }) => {
+    await signIn(page);
+    const third = cards(page).filter({ hasText: 'ضيف 3' });
     const dialog = page.getByRole('dialog', { name: 'حذف التهنئة نهائيًا؟' });
+    await third.getByRole('button', { name: 'حذف' }).click();
+    await expect(dialog).toContainText('ضيف 3');
     await dialog.getByRole('button', { name: 'إلغاء' }).click();
     await expect(dialog).toHaveCount(0);
     expect(db.entries).toHaveLength(6);
-    await cards.first().getByRole('button', { name: 'حذف' }).click();
+    await third.getByRole('button', { name: 'حذف' }).click();
     await dialog.getByRole('button', { name: 'حذف' }).click();
     await expect(page.getByText('حُذفت التهنئة نهائيًا', { exact: true })).toBeVisible();
-    await expect(page.getByText('لا توجد تهانٍ بانتظار المراجعة.')).toBeVisible();
-    await expect.poll(() => counts(page)).toEqual(['0', '3', '2', '5']);
-    await page.getByRole('button', { name: /المنشورة/ }).click();
-    await expect(cards).toHaveCount(3);
-    await page.getByRole('button', { name: /الكل/ }).click();
-    await expect(cards).toHaveCount(5);
-    await page.locator('.review__card[data-status="rejected"]').first().getByRole('button', { name: 'قبول' }).click();
-    await expect.poll(() => counts(page)).toEqual(['0', '4', '1', '5']);
+    await expect(heading(page)).toHaveText('التهاني المنشورة 4');
+    await expect(cards(page).locator('.review__place')).toHaveText([4, 3, 2, 1].map((n) => `التهنئة رقم ${n}`));
+    expect(db.entries.map(({ name }) => name)).toEqual(['ضيف 1', 'ضيف 2', 'ضيف 4', 'ضيف 5', 'ضيف 6']);
+  });
+
+  test('keeps messages refused in the past behind a small filter, where they can be deleted', async ({ page, db }) => {
+    await signIn(page);
+    await expect(cards(page)).toHaveCount(5);
+    await expect(page.getByText('رسالة مخفية')).toHaveCount(0);
+    await expect(hiddenFilter(page)).toHaveAttribute('aria-pressed', 'false');
+    await hiddenFilter(page).click();
+    await expect(cards(page)).toHaveCount(1);
+    await expect(cards(page)).toContainText('رسالة مخفية');
+    await expect(cards(page).locator('.review__place')).toHaveCount(0);
+    await cards(page).getByRole('button', { name: 'حذف' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'حذف' }).click();
+    await expect(page.getByText('لا توجد تهانٍ مخفية.')).toBeVisible();
+    await hiddenFilter(page).click();
+    await expect(cards(page)).toHaveCount(5);
+    await expect(hiddenFilter(page)).toHaveCount(0); // nothing left to filter
+    expect(db.entries.map(({ status }) => status)).toEqual(Array(5).fill('approved'));
+  });
+
+  test('loads long lists in parts', async ({ page, db }) => {
+    db.seed('approved', 20);
+    await signIn(page);
+    await expect(cards(page)).toHaveCount(20);
+    await page.getByRole('button', { name: 'عرض المزيد' }).click();
+    await expect(cards(page)).toHaveCount(25);
+    await expect(cards(page).locator('.review__place').last()).toHaveText('التهنئة رقم 1');
+    await expect(page.getByRole('button', { name: 'عرض المزيد' })).toHaveCount(0);
   });
 
   test('puts everything back when the database refuses', async ({ page, db }) => {
     db.refuseChanges = true;
     await signIn(page);
-    await expect(page.locator('.review__card')).toHaveCount(3);
-    await page.locator('.review__card').first().getByRole('button', { name: 'قبول' }).click();
+    await cards(page).first().getByRole('button', { name: 'حذف' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'حذف' }).click();
     await expect(page.getByText('تعذّر تنفيذ الإجراء، ولم يتغير شيء. أعد المحاولة.')).toBeVisible();
-    await expect(page.locator('.review__card')).toHaveCount(3);
-    expect(await counts(page)).toEqual(['3', '2', '1', '6']);
+    await expect(cards(page)).toHaveCount(5);
+    await expect(heading(page)).toHaveText('التهاني المنشورة 5');
+    expect(db.entries).toHaveLength(6);
   });
 
   test('changes the password without any e-mail', async ({ page, db, expectedErrors }) => {
@@ -133,7 +160,7 @@ test.describe('dashboard', () => {
   test('stays signed in after a refresh, until signing out', async ({ page }) => {
     await signIn(page);
     await page.reload();
-    await expect(page.locator('.review__card')).toHaveCount(3);
+    await expect(cards(page)).toHaveCount(5);
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations.map((v) => v.id)).toEqual([]);
     await page.getByRole('button', { name: 'تسجيل الخروج' }).click();

@@ -33,6 +33,8 @@ const SAMPLES = [
   ['عائلة بن علي', 'بارك الله لكما وبارك عليكما وجمع بينكما في خير. ألف مبروك يا عبد الله، فرحتكم فرحتنا.'],
   ['سمير', 'مبروك يا غالي! دامت أيامكم أفراحًا ومسرات.'],
   ['خالتكم فاطمة', 'أسأل الله أن يرزقكما السعادة والذرية الصالحة، وأن يديم المودة بينكما.'],
+  ['جاركم يوسف', 'ألف مبروك، وجعلها الله زيجة العمر.'],
+  ['أصدقاء الملعب', 'مبروك للعريس، والفرحة فرحتان هذا الموسم!'],
 ];
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const DESKTOP = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 };
@@ -48,10 +50,10 @@ async function open(device, { samples = false } = {}) {
   const db = new FakeSupabase();
   if (samples) {
     db.seed('approved', SAMPLES.length);
-    db.seed('pending', 2);
-    db.entries.forEach((entry, i) => ([entry.name, entry.message] = SAMPLES[i % SAMPLES.length]));
+    db.entries.forEach((entry, i) => ([entry.name, entry.message] = SAMPLES[i]));
+    db.seed('rejected', 1);
   }
-  await page.route('https://*.supabase.co/**', (route) => db.answer(route));
+  await db.attach(page, 'https://*.supabase.co/**', /^wss:\/\/[^/]+\.supabase\.co\//);
   return page;
 }
 const shot = (target, name, options = {}) => target.screenshot({ path: path.join(out, `${name}.png`), ...options });

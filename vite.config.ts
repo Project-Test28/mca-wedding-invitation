@@ -66,7 +66,10 @@ function weddingHtml(options: { siteUrl: string; supabaseUrl: string }): Plugin 
         const tags: HtmlTagDescriptor[] = [];
 
         if (isBuild) {
-          const supabase = options.supabaseUrl ? ` ${new URL(options.supabaseUrl).origin}` : '';
+          // The API, and the live connection of the guestbook (Supabase Realtime)
+          const supabase = options.supabaseUrl
+            ? ` ${new URL(options.supabaseUrl).origin} wss://${new URL(options.supabaseUrl).host}`
+            : '';
           tags.push({
             tag: 'meta',
             injectTo: 'head-prepend',
