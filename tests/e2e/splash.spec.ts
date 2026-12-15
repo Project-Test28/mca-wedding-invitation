@@ -1,6 +1,8 @@
 import { expect, test } from './helpers';
 
 const openButton = { name: 'افتح الدعوة' };
+/** For tests about what happens after the opening. How long it takes is measured in one test of its own. */
+const patient = { timeout: 10_000 };
 
 test('is the first thing visitors see, with the real logo', async ({ page, isMobile }) => {
   await page.goto('');
@@ -18,24 +20,35 @@ test('is the first thing visitors see, with the real logo', async ({ page, isMob
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
-test('tap breaks the logo, opens the invitation and cleans up', async ({ page, browserName, isMobile }) => {
-  // The limit is three seconds. Desktop WebKit draws without a GPU here, beside three other browsers: 1.7 s alone.
-  const limit = browserName === 'webkit' && !isMobile ? 6000 : 3000;
+test('tap breaks the logo, opens the invitation and cleans up', async ({ page }) => {
   await page.goto('');
   const button = page.getByRole('button', openButton);
   await expect(button).toBeVisible();
+  await page.evaluate(() => {
+    const watch = (done: (time: number) => void) =>
+      document.querySelector('.splash__button')!.addEventListener('click', () => {
+        const start = performance.now();
+        const observer = new MutationObserver(() => {
+          if (document.querySelector('.splash')) return;
+          observer.disconnect();
+          done(performance.now() - start);
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+      });
+    Object.assign(window, { opening: new Promise<number>(watch) });
+  });
   await button.click();
-  const started = Date.now();
   await expect(page.locator('canvas.burst-canvas')).toHaveCount(1);
-  await expect(page.getByTestId('splash')).toHaveCount(0, { timeout: limit });
-  expect(Date.now() - started).toBeLessThan(limit);
+  await expect(page.getByTestId('splash')).toHaveCount(0, patient);
+  // Counted inside the page, from the tap until the opening screen is gone.
+  expect(await page.evaluate(() => (window as unknown as { opening: Promise<number> }).opening)).toBeLessThan(3000);
   await expect(page.locator('h1')).toBeVisible();
   await expect(page.locator('h1')).toBeFocused();
   const invite = page.locator('.invite');
   await expect
     .poll(() => invite.evaluate((element: HTMLElement) => [element.style.clipPath, element.inert]))
     .toEqual(['', false]);
-  await expect(page.locator('canvas')).toHaveCount(0, { timeout: 6000 });
+  await expect(page.locator('canvas')).toHaveCount(0, patient);
   await page.evaluate(() => window.scrollTo({ top: 500, behavior: 'instant' }));
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 });
@@ -76,7 +89,7 @@ for (const key of ['Enter', 'Space']) {
     await button.focus();
     await expect(button).toBeFocused();
     await page.keyboard.press(key);
-    await expect(page.locator('h1')).toBeFocused({ timeout: 5000 });
+    await expect(page.locator('h1')).toBeFocused(patient);
   });
 }
 
@@ -84,7 +97,7 @@ test('a second tap changes nothing', async ({ page }) => {
   await page.goto('');
   await page.getByRole('button', openButton).dblclick();
   await expect(page.locator('canvas')).toHaveCount(1);
-  await expect(page.locator('h1')).toBeFocused({ timeout: 5000 });
+  await expect(page.locator('h1')).toBeFocused(patient);
 });
 
 test('respects reduced motion: no burst, a short fade', async ({ page }) => {

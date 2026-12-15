@@ -51,17 +51,18 @@ export default defineConfig({
       use: { ...devices['iPhone 14'], viewport: { width: 390, height: 664 }, deviceScaleFactor: 1, trace: 'off' },
     },
     {
+      // Density 1 for the same reason. This large page is still slow work without a GPU, so it waits for the others.
       name: 'webkit-1440',
       testIgnore: /performance\.spec\.ts/,
-      use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 }, trace: 'off' },
+      workers: 2,
+      dependencies: [...chromium.map(({ name }) => name as string), 'webkit-390'],
+      use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, trace: 'off' },
     },
     {
       // Measured last and alone: other browsers running at the same time would distort the numbers.
       name: 'performance',
       testMatch: /performance\.spec\.ts/,
-      dependencies: process.env.PERF_ONLY
-        ? []
-        : [...chromium.map(({ name }) => name as string), 'webkit-390', 'webkit-1440'],
+      dependencies: process.env.PERF_ONLY ? [] : ['webkit-1440'],
       use: {
         browserName: 'chromium',
         viewport: { width: 390, height: 844 },

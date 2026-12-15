@@ -83,6 +83,7 @@ REQUIRED.push(
     'DESIGN_REVIEW_AR',
     'TEST_REPORT_AR',
     'FINAL_REPORT_AR',
+    'UPDATE_REPORT_AR',
   ].map((name) => `documentation/${name}.md`),
   ...[
     'mobile-splash',
@@ -122,7 +123,8 @@ async function addFolder(from, to, skip = new Set()) {
 await addFolder(root, `${TOP}/source-code`, new Set(['screenshots']));
 for (const folder of ['database', 'documentation', 'screenshots'])
   await addFolder(path.join(root, folder), `${TOP}/${folder}`);
-zip.file(`${TOP}/documentation/FINAL_REPORT_AR.md`, await readFile(path.join(root, 'FINAL_REPORT_AR.md')));
+for (const report of ['FINAL_REPORT_AR.md', 'UPDATE_REPORT_AR.md'])
+  zip.file(`${TOP}/documentation/${report}`, await readFile(path.join(root, report)));
 zip.file(`${TOP}/.env.example`, await readFile(path.join(root, '.env.example')));
 
 await mkdir(path.dirname(target), { recursive: true });

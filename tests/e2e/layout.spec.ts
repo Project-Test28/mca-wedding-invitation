@@ -157,6 +157,7 @@ test('falling decoration stays behind the content and within its limits', async 
 
 test("the bride's line is as clear as the groom's name", async ({ page }) => {
   await openInvitation(page);
+  await page.waitForTimeout(1700); // everything has arrived at its place
   const read = (selector: string) =>
     page.locator(selector).evaluate((element) => {
       const { fontSize, fontFamily } = getComputedStyle(element);

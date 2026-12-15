@@ -71,14 +71,26 @@ async function settle(page) {
     await page.waitForTimeout(250);
   }
   await page.locator('#location').scrollIntoViewIfNeeded();
-  await page.waitForTimeout(5000);
+  await page.locator('.location__placeholder[data-hidden]').waitFor({ state: 'attached', timeout: 60_000 });
+  await page.waitForLoadState('networkidle', { timeout: 60_000 }).catch(() => {});
+  await page.waitForTimeout(6000); // the map draws its tiles
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await page.waitForTimeout(600);
 }
-const setBar = (page, display) =>
-  page.evaluate((value) => document.querySelector('.bottom-bar')?.style.setProperty('display', value), display);
+/**
+ * For pictures taller than the screen: what is fixed to the screen would appear in the first part only. The club lines
+ * follow the page, and the programme's thread is drawn to its end, as the guest sees them while scrolling.
+ */
+const unroll = (page) =>
+  page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`.bottom-bar { display: none !important; }
+      .invite { position: relative; } .invite .rails { position: absolute; }
+      .timeline__drawn { stroke-dashoffset: 0 !important; }`);
+    document.adoptedStyleSheets = [sheet];
+  });
 
-/** One picture of neighbouring sections, without the fixed bar on top of them. */
+/** One picture of neighbouring sections. */
 async function sections(page, name, ...selectors) {
   const boxes = await Promise.all(selectors.map((selector) => page.locator(selector).boundingBox()));
   const top = Math.min(...boxes.map((box) => box.y));
@@ -155,7 +167,7 @@ for (const [device, prefix] of [
   await page.goto(`${home}?intro=0`);
   await settle(page);
   await shot(page, `${prefix}-homepage`);
-  await setBar(page, 'none');
+  await unroll(page);
   const map = await mapPicture(page);
   await sections(page, `${prefix}-date-countdown`, '.opening', '.countdown');
   await sections(page, `${prefix}-timeline`, '.program');
@@ -169,7 +181,7 @@ for (const [device, prefix] of [
   const sample = await open(device, { samples: true });
   await sample.goto(`${home}?intro=0`);
   await settle(sample);
-  await setBar(sample, 'none');
+  await unroll(sample);
   await sections(sample, `${prefix}-guestbook-sample`, '.guestbook');
   await sample.goto(`${home}admin/`);
   await ready(sample);
