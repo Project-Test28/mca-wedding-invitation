@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { validateWedding, wedding } from '../../src/config/wedding';
-import { formatClock, formatRelative, getDateParts } from '../../src/lib/dates';
+import { formatRelative, getDateParts } from '../../src/lib/dates';
 import { coordinates, mapLinks } from '../../src/lib/maps';
 
-/** Copied from the approved specification. Never retype it. */
-const VERSE = '﴿وَمِنْ آيَاتِهِ أَنْ خَلَقَ لَكُم مِّنْ أَنفُسِكُمْ أَزْوَاجًا لِّتَسْكُنُوا إِلَيْهَا وَجَعَلَ بَيْنَكُم مَّوَدَّةً وَرَحْمَةً﴾';
+/** Copied from the owner's text, marks and spaces included. Never retype it. */
+const VERSE =
+  '﴿ وَمِنْ آيَاتِهِ أَنْ خَلَقَ لَكُم مِّنْ أَنفُسِكُمْ أَزْوَاجًا لِّتَسْكُنُوا إِلَيْهَا وَجَعَلَ بَيْنَكُم مَّوَدَّةً وَرَحْمَةً ۚ إِنَّ فِي ذَٰلِكَ لَآيَاتٍ لِّقَوْمٍ يَتَفَكَّرُونَ﴾';
 
 describe('wedding config', () => {
   it('is valid', () => expect(validateWedding(wedding)).toEqual([]));
@@ -30,7 +31,22 @@ describe('wedding config', () => {
 
   it('falls on Thursday 24 December 2026 in Algiers', () => {
     expect(getDateParts()).toEqual({ weekday: 'الخميس', day: '24', month: 'ديسمبر', year: '2026' });
-    expect(new Date(wedding.startsAt).toISOString()).toBe('2026-12-24T17:00:00.000Z');
+    expect(new Date(wedding.startsAt).toISOString()).toBe('2026-12-24T12:00:00.000Z');
+  });
+
+  it('starts at 13:00 everywhere: countdown, first programme item and link preview', () => {
+    expect(wedding.startsAt).toBe('2026-12-24T13:00:00+01:00');
+    expect(wedding.program[0]!.time).toBe('13:00');
+    expect(wedding.seo.description).toContain('من الساعة 13:00');
+    expect(JSON.stringify(wedding)).not.toMatch(/18:00|6:00|مساءً/);
+  });
+
+  it('has exactly the three approved programme items', () => {
+    expect(wedding.program.map(({ time, title, note }) => [time, title, note])).toEqual([
+      ['13:00', 'وصول المعازيم', 'نستقبلكم بالترحاب والمحبة'],
+      ['15:00', 'وصول العروس', 'لحظةٌ تتزيّن بالورود'],
+      ['17:00', 'مأدبة العشاء', 'نتشارك المائدة في أجواء عائلية دافئة'],
+    ]);
   });
 
   it('keeps the map links exact', () => {
@@ -42,12 +58,6 @@ describe('wedding config', () => {
 });
 
 describe('dates', () => {
-  it('formats clock times with Latin digits', () => {
-    expect(formatClock('18:00')).toEqual({ clock: '6:00', period: 'مساءً' });
-    expect(formatClock('19:30')).toEqual({ clock: '7:30', period: 'مساءً' });
-    expect(formatClock('00:05')).toEqual({ clock: '12:05', period: 'صباحًا' });
-  });
-
   it('formats relative times in Arabic', () => {
     const now = Date.parse('2026-12-20T12:00:00Z');
     expect(formatRelative('2026-12-20T11:59:40Z', now)).toBe('الآن');

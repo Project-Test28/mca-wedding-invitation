@@ -9,10 +9,13 @@ import { Location } from '../components/sections/Location';
 import { Share } from '../components/sections/Share';
 import { Timeline } from '../components/sections/Timeline';
 import { SplashScreen } from '../components/splash/SplashScreen';
+import { Falling } from '../components/illustrations/Festive';
 import { BottomBar } from '../components/ui/BottomBar';
+import { Rails } from '../components/ui/Rails';
 import { useToast } from '../components/ui/toast-context';
 import { wedding } from '../config/wedding';
 import { siteUrl, skipIntro } from '../lib/env';
+import { useAway } from '../lib/hooks';
 import { afterPaint } from '../lib/idle';
 import { copyText, shareInvitation } from '../lib/share';
 
@@ -23,6 +26,9 @@ export function InvitationPage() {
   const [skipped] = useState(skipIntro);
   const [phase, setPhase] = useState<Phase>(skipped ? 'open' : 'closed');
   const [built, setBuilt] = useState(skipped);
+  /** The decoration starts after the burst, which needs every frame for itself. */
+  const [festive, setFestive] = useState(skipped);
+  const away = useAway();
   const page = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const shareData = { ...wedding.share, url: siteUrl() };
@@ -45,6 +51,7 @@ export function InvitationPage() {
     setPhase('opening');
   }, []);
   const onOpened = useCallback(() => setPhase('open'), []);
+  const onSettled = useCallback(() => setFestive(true), []);
 
   useEffect(() => {
     const title = heading.current;
@@ -67,8 +74,9 @@ export function InvitationPage() {
     <>
       <div
         ref={page}
-        className="invite"
+        className={`invite ${away ? 'is-away' : ''}`}
         data-phase={phase}
+        data-festive={festive || undefined}
         data-intro={skipped ? 'skipped' : 'played'}
         data-paper={wedding.images.paperTexture || undefined}
         inert={phase !== 'open'}
@@ -88,11 +96,15 @@ export function InvitationPage() {
               <Share data={shareData} onShare={share} onCopy={copyLink} />
             </main>
             <Footer />
+            {festive && <Falling />}
+            <Rails />
           </>
         )}
       </div>
       {phase === 'open' && <BottomBar onShare={share} />}
-      {phase !== 'open' && <SplashScreen onOpening={onOpening} onReveal={onReveal} onOpened={onOpened} />}
+      {phase !== 'open' && (
+        <SplashScreen onOpening={onOpening} onReveal={onReveal} onOpened={onOpened} onSettled={onSettled} />
+      )}
     </>
   );
 }

@@ -40,6 +40,159 @@ async function smallTargets(page: Page) {
   );
 }
 
+/** Texts, buttons and fields that the two club lines would touch. Text is measured letter by letter, not by its box. */
+async function underTheRails(page: Page) {
+  return page.evaluate(() => {
+    const rails = [...document.querySelectorAll('.rail')].map((rail) => rail.getBoundingClientRect());
+    const [left, right] = [
+      Math.max(...rails.map((r) => (r.right < 200 ? r.right : 0))),
+      Math.min(...rails.map((r) => (r.left > 200 ? r.left : 1e6))),
+    ];
+    const touched: string[] = [];
+    const check = (box: DOMRect, label: string) => {
+      const onScreen = box.width && box.bottom > 0 && box.top < window.innerHeight;
+      if (onScreen && (box.left < left - 0.5 || box.right > right + 0.5))
+        touched.push(
+          `${label.trim().slice(0, 30)}: ${box.left.toFixed(1)}..${box.right.toFixed(1)} of ${left}..${right}`,
+        );
+    };
+    const skip = (element: Element | null) => !element || element.closest('.visually-hidden, .trap, noscript, [inert]');
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (!node.textContent?.trim() || skip(node.parentElement)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const box of range.getClientRects()) check(box, node.textContent);
+    }
+    for (const control of document.querySelectorAll('a, button, input, textarea, iframe'))
+      if (!skip(control) && !control.matches('.splash__button'))
+        check(control.getBoundingClientRect(), control.outerHTML);
+    return touched;
+  });
+}
+
+const railBoxes = (page: Page, scope: string) =>
+  page.locator(`${scope} .rail`).evaluateAll((rails) =>
+    rails.map((rail) => {
+      const { left, right, top, bottom } = rail.getBoundingClientRect();
+      return { left, right, top, bottom, paint: getComputedStyle(rail).backgroundImage };
+    }),
+  );
+
+test('the club lines run along the real left and right edges and cover nothing', async ({ page, db }) => {
+  db.seed('approved', 4);
+  const { width, height } = page.viewportSize()!;
+  await page.goto('');
+  await expect(page.locator('.splash .rail')).toHaveCount(2);
+  const [wideGreen, wideRed] = await railBoxes(page, '.splash');
+  expect(await underTheRails(page)).toEqual([]);
+
+  await openInvitation(page);
+  const visible = async () => {
+    const [green, red] = await railBoxes(page, '.invite');
+    expect(green).toMatchObject({ left: 0, top: 0, bottom: height });
+    expect(red).toMatchObject({ right: width, top: 0, bottom: height });
+    return [green!, red!] as const;
+  };
+  const [green, red] = await visible();
+  expect(green.paint).toContain('rgb(1, 113, 74)'); // --mca-green on the left
+  expect(red.paint).toContain('rgb(222, 26, 33)'); // --mca-red on the right
+  const line = await page.evaluate(() => {
+    const rail = document.querySelector('.invite .rail--green')!;
+    return getComputedStyle(rail).backgroundSize;
+  });
+  expect(line).toContain(width < 1000 ? '5px' : '8px');
+  for (const [wide, thin] of [
+    [wideGreen!, green],
+    [wideRed!, red],
+  ] as const)
+    expect(wide.right - wide.left).toBeGreaterThan((thin.right - thin.left) * 1.4); // bolder on the opening screen
+
+  await scrollThrough(page, async () => {
+    await visible();
+    expect(await underTheRails(page)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+});
+
+test('falling decoration stays behind the content and within its limits', async ({ page, db }) => {
+  db.seed('approved', 4);
+  const { width } = page.viewportSize()!;
+  await openInvitation(page);
+  const pieces = await page
+    .locator('.invite .piece')
+    .evaluateAll((all) => all.filter((piece) => getComputedStyle(piece).display !== 'none').length);
+  expect(pieces).toBeGreaterThan(8);
+  expect(pieces).toBeLessThanOrEqual(width < 1000 ? 14 : 24);
+  for (const decoration of ['.falling', '.bunting', '.rails'])
+    expect(await page.locator(`.invite ${decoration}`).evaluate((e) => getComputedStyle(e).pointerEvents)).toBe('none');
+  const logo = page.locator('.piece--logo img');
+  expect(await logo.evaluate((image: HTMLImageElement) => image.currentSrc)).toContain('/brand/mca-logo-');
+  const size = await logo.evaluate((image: HTMLImageElement) => image.offsetWidth);
+  expect(size).toBeGreaterThanOrEqual(18);
+  expect(size).toBeLessThanOrEqual(26);
+
+  // Made touchable and stretched over the whole screen, a piece must still lie below every text.
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet(); // the page's security policy refuses <style> elements
+    sheet.replaceSync(`.falling, .falling * { pointer-events: auto !important; }
+      .falling .piece { inset: 0 !important; width: 100% !important; transform: none !important; opacity: 1 !important; }`);
+    document.adoptedStyleSheets = [sheet];
+  });
+  await scrollThrough(page, async () => {
+    const covered = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('main p, main h2, main h3, main a, main button, main time, .hero p')]
+        .filter((element) => {
+          if (element.closest('.visually-hidden')) return false;
+          const box = element.getBoundingClientRect();
+          const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+          if (!box.width || y < 0 || y >= window.innerHeight) return false;
+          return Boolean(document.elementFromPoint(x, y)?.closest('.falling'));
+        })
+        .map((element) => element.textContent?.slice(0, 40)),
+    );
+    expect(covered).toEqual([]);
+  });
+});
+
+test("the bride's line is as clear as the groom's name", async ({ page }) => {
+  await openInvitation(page);
+  const read = (selector: string) =>
+    page.locator(selector).evaluate((element) => {
+      const { fontSize, fontFamily } = getComputedStyle(element);
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const lines = [...range.getClientRects()];
+      return {
+        size: parseFloat(fontSize),
+        fontFamily,
+        left: Math.min(...lines.map((line) => line.left)),
+        right: Math.max(...lines.map((line) => line.right)),
+        bottom: element.getBoundingClientRect().bottom,
+        lines: Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)),
+      };
+    });
+  const groom = await read('.hero__groom');
+  const bride = await read('.hero__bride');
+  expect(bride.fontFamily).toBe(groom.fontFamily);
+  expect(bride.size / groom.size).toBeGreaterThanOrEqual(0.85);
+  expect(bride.left).toBeGreaterThan(7);
+  expect(bride.right).toBeLessThan(page.viewportSize()!.width - 7);
+  expect(bride.lines).toBeLessThanOrEqual(2);
+  expect((await page.locator('.hero .wax-seal').boundingBox())!.y).toBeGreaterThanOrEqual(bride.bottom - 1);
+});
+
+test('the whole verse wraps over several lines on a phone', async ({ page }) => {
+  await openInvitation(page);
+  const lines = await page.locator('.hero__verse p').evaluate((verse) => {
+    const range = document.createRange();
+    range.selectNodeContents(verse);
+    return new Set([...range.getClientRects()].map(({ bottom }) => Math.round(bottom / 8))).size;
+  });
+  if (page.viewportSize()!.width < 500) expect(lines).toBeGreaterThanOrEqual(3);
+  expect(await page.locator('.hero__verse p').evaluate((verse) => getComputedStyle(verse).fontFamily)).toMatch(/Amiri/);
+});
+
 test('opening screen fits the screen', async ({ page }) => {
   await page.goto('');
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -116,7 +269,7 @@ test('programme alternates sides without touching', async ({ page }) => {
       return { card: rect('.timeline__card'), node: rect('.timeline__node') };
     }),
   );
-  expect(items).toHaveLength(4);
+  expect(items).toHaveLength(3);
   const centre = page.viewportSize()!.width / 2;
   items.forEach(({ card, node }, index) => {
     if (index % 2 === 0) expect(card.left, `card ${index + 1} on the right`).toBeGreaterThan(centre);
@@ -134,7 +287,8 @@ test('programme alternates sides without touching', async ({ page }) => {
 
 test('admin, password, unavailable and 404 screens fit', async ({ page, db, expectedErrors }) => {
   expectedErrors.push(/404/);
-  db.seed('pending', 2, 'رسالة طويلة نسبيًا لاختبار البطاقة على الشاشات الضيقة، مع دعاء جميل للعروسين بالسعادة.');
+  db.seed('rejected', 1);
+  db.seed('approved', 2, 'رسالة طويلة نسبيًا لاختبار البطاقة على الشاشات الضيقة، مع دعاء جميل للعروسين بالسعادة.');
   await page.goto('admin');
   await expect(page.getByRole('button', { name: 'دخول' })).toBeVisible();
   expect(await layoutProblems(page)).toEqual([]);

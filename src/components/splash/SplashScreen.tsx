@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { wedding } from '../../config/wedding';
 import { useMediaQuery, useReady, useReducedMotion } from '../../lib/hooks';
 import { whenIdle } from '../../lib/idle';
+import { Falling } from '../illustrations/Festive';
 import { Corners, HeartMark } from '../illustrations/Ornaments';
 import { Logo } from '../ui/Logo';
+import { Rails } from '../ui/Rails';
 import { startBurst } from './burst-engine';
 import { buildAtlas, shatter, type Atlas, type Shard } from './sprites';
 
@@ -14,6 +16,8 @@ interface Props {
   onOpening: () => void;
   onReveal: (clipPath: string | null) => void;
   onOpened: () => void;
+  /** The last heart has faded, a moment after onOpened. */
+  onSettled: () => void;
 }
 
 const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 2);
@@ -21,7 +25,7 @@ const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 2);
 /** Positions are fixed so the dust never reshuffles between renders. */
 const DUST = [8, 19, 27, 36, 44, 53, 61, 68, 77, 85, 91, 14];
 
-export function SplashScreen({ onOpening, onReveal, onOpened }: Props) {
+export function SplashScreen({ onOpening, onReveal, onOpened, onSettled }: Props) {
   const { splash } = wedding;
   const [stage, setStage] = useState<Stage>('idle');
   const coarse = useMediaQuery('(pointer: coarse)');
@@ -67,7 +71,10 @@ export function SplashScreen({ onOpening, onReveal, onOpened }: Props) {
       setStage('fading');
       onOpening();
       onReveal(null);
-      window.setTimeout(onOpened, 360);
+      window.setTimeout(() => {
+        onOpened();
+        onSettled();
+      }, 360);
       return;
     }
     navigator.vibrate?.(25);
@@ -88,11 +95,14 @@ export function SplashScreen({ onOpening, onReveal, onOpened }: Props) {
       onShatter: () => setStage('shattered'),
       onReveal,
       onInteractive: onOpened,
+      onDone: onSettled,
     });
   };
 
   return (
     <section className="splash" aria-label={splash.welcome} data-stage={stage} data-testid="splash">
+      <Falling light resting={stage !== 'idle'} />
+      <Rails />
       <Corners tone="light" />
       <div className="splash__dust" aria-hidden="true">
         {DUST.map((_, i) => (

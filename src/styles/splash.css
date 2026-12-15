@@ -23,7 +23,7 @@
   user-select: none;
   -webkit-user-select: none;
   --corner: clamp(138px, 37vw, 290px);
-  --corner-inset: 6px;
+  --corner-inset: calc(var(--rail) + var(--thread) + 5px);
 }
 .splash .corner {
   opacity: 0.92;
@@ -218,7 +218,8 @@
 .splash__welcome,
 .splash__hint,
 .splash__halo,
-.splash__ring {
+.splash__ring,
+.splash .falling {
   transition:
     opacity 0.35s ease-out,
     scale 0.5s ease-out;
@@ -229,7 +230,8 @@
 .splash[data-stage='shattered'] .splash__button {
   visibility: hidden;
 }
-.splash[data-stage='shattered'] :is(.splash__eyebrow, .splash__welcome, .splash__hint, .splash__halo, .splash__ring) {
+.splash[data-stage='shattered']
+  :is(.splash__eyebrow, .splash__welcome, .splash__hint, .splash__halo, .splash__ring, .falling) {
   opacity: 0;
 }
 .splash[data-stage='shattered'] .splash__ring {

@@ -9,6 +9,7 @@ import './styles/base.css';
 import './styles/ui.css';
 import './styles/splash.css';
 import './styles/sections.css';
+import './styles/festive.css';
 
 const container = document.getElementById('root') as HTMLElement;
 const route = matchRoute(window.location.pathname, BASE);

@@ -26,11 +26,25 @@
   --font-body: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
 
   --page: 1080px;
-  --gutter: clamp(16px, 4.6vw, 40px);
+  /* Coloured rails along both sides of the screen: the colour, its golden thread, and both together. */
+  --rail: 5px;
+  --thread: 1.5px;
+  --edge: calc(var(--rail) + var(--thread));
+  --thread-gold: linear-gradient(#f3df9c, #c79a3a 22%, #efd588 46%, #a8822e 70%, #e6c768);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  /* Never less than the rail and the phone's own safe area, plus some air. */
+  --gutter: max(clamp(20px, 5.2vw, 44px), calc(max(var(--safe-left), var(--safe-right)) + var(--edge) + 12px));
   --section: clamp(68px, 11vw, 124px);
   --radius: 14px;
   --bar: 64px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --ease: cubic-bezier(0.22, 0.7, 0.2, 1);
   --grain: none;
+}
+@media (min-width: 1000px) {
+  :root {
+    --rail: 8px;
+    --thread: 2px;
+  }
 }

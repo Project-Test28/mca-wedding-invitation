@@ -27,3 +27,4 @@ export const BUTTERFLY_ANTENNAE = 'M0.5 -8.2C1.6 -13 4.6 -17.6 9 -19.6M-0.5 -8.2
 export const SPARKLE =
   'M0 -10C0.9 -2.6 2.6 -0.9 10 0C2.6 0.9 0.9 2.6 0 10C-0.9 2.6 -2.6 0.9 -10 0C-2.6 -0.9 -0.9 -2.6 0 -10Z';
 export const LOOSE_PETAL = 'M0 -10C6 -8 8 0 4.4 7C2.8 10 -2.8 10 -4.4 7C-8 0 -6 -8 0 -10Z';
+export const RIBBON = 'M7 2C13 5 13 9 7 12C1 15 1 19 7 22C13 25 13 29 7 32';

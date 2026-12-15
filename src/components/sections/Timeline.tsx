@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { wedding } from '../../config/wedding';
-import { formatClock } from '../../lib/dates';
 import { useReducedMotion } from '../../lib/hooks';
 import { ProgramArt } from '../illustrations/ProgramArt';
 import { Reveal, SectionTitle } from '../ui/Section';
@@ -49,7 +48,6 @@ export function Timeline() {
         </svg>
         <ol>
           {wedding.program.map((item, index) => {
-            const { clock, period } = formatClock(item.time);
             const side = index % 2 ? 'end' : 'start';
             return (
               <li key={item.time} className="timeline__item" data-side={side}>
@@ -58,7 +56,7 @@ export function Timeline() {
                 </Reveal>
                 <Reveal className="timeline__card" from={side}>
                   <time className="timeline__time" dateTime={item.time}>
-                    <b>{clock}</b> {period}
+                    {item.time}
                   </time>
                   <h3>{item.title}</h3>
                   <p>{item.note}</p>

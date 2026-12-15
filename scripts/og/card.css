@@ -21,11 +21,11 @@
   outline-offset: -9px;
 }
 .og img {
-  width: 98px;
+  width: 88px;
   filter: drop-shadow(0 10px 18px rgb(0 20 13 / 0.5));
 }
 .og__label {
-  margin-top: 8px;
+  margin-top: 4px;
   color: var(--mca-gold);
   font-family: var(--font-display);
   font-size: 32px;
@@ -38,8 +38,8 @@
   font-weight: 700;
 }
 .og__groom {
-  margin-top: 20px;
-  font-size: 92px;
+  margin-top: 12px;
+  font-size: 88px;
   line-height: 1.4;
 }
 .og .flourish {
@@ -47,8 +47,8 @@
 }
 .og__bride {
   color: #f3df9c;
-  font-size: 54px;
-  line-height: 1.75;
+  font-size: 78px; /* at least 85% of the groom's name, as on the site */
+  line-height: 1.6;
 }
 .og__date {
   font-family: var(--font-display);

@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, test } from './helpers';
+import { expect, openInvitation, test } from './helpers';
 
 const record = (line: string) => {
   mkdirSync('test-results', { recursive: true });
@@ -9,6 +9,15 @@ const record = (line: string) => {
 };
 
 test.describe.configure({ mode: 'serial' });
+
+const summary = (frames: number[]) => {
+  const sorted = [...frames].sort((a, b) => a - b);
+  return {
+    average: sorted.reduce((a, b) => a + b, 0) / sorted.length,
+    median: sorted[Math.floor(sorted.length / 2)]!,
+    p95: sorted[Math.floor(sorted.length * 0.95)]!,
+  };
+};
 
 /** Frame times of one opening, from the tap until the last particle is gone. */
 async function measureBurst(page: Page, slowdown: number) {
@@ -28,15 +37,36 @@ async function measureBurst(page: Page, slowdown: number) {
     document.querySelector<HTMLButtonElement>('.splash__button')!.click();
     do await new Promise((resolve) => setTimeout(resolve, 50));
     while (document.querySelector('canvas'));
-    return times.sort((a, b) => a - b);
+    return times;
   });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await cdp.detach();
-  return {
-    average: frames.reduce((a, b) => a + b, 0) / frames.length,
-    median: frames[Math.floor(frames.length / 2)]!,
-    p95: frames[Math.floor(frames.length * 0.95)]!,
-  };
+  return summary(frames);
+}
+
+/** Frame times of the open invitation with its flags and falling pieces: at rest, or while a finger scrolls it. */
+async function measureDecoration(page: Page, slowdown: number, scrolling: boolean) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: slowdown });
+  const frames = await page.evaluate(async (moving) => {
+    const times: number[] = [];
+    const start = performance.now();
+    let last = start;
+    await new Promise<void>((done) => {
+      const tick = (now: number) => {
+        if (now > last) times.push(now - last);
+        last = now;
+        if (moving) window.scrollTo({ top: ((now - start) / 4000) * 3600, behavior: 'instant' });
+        if (now - start < 4000) requestAnimationFrame(tick);
+        else done();
+      };
+      requestAnimationFrame(tick);
+    });
+    return times;
+  }, scrolling);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await cdp.detach();
+  return summary(frames);
 }
 
 for (const slowdown of [1, 4]) {
@@ -50,6 +80,23 @@ for (const slowdown of [1, 4]) {
     );
     expect(average).toBeLessThan(slowdown === 1 ? 20 : 34);
   });
+}
+
+for (const slowdown of [1, 4]) {
+  for (const scrolling of [false, true]) {
+    const what = scrolling ? 'decoration while scrolling' : 'decoration at rest';
+    test(`${what}, CPU slowed x${slowdown}`, async ({ page, db }) => {
+      db.seed('approved', 10);
+      await openInvitation(page);
+      await page.waitForTimeout(2500); // the entrance of the names is over
+      const { average, median, p95 } = await measureDecoration(page, slowdown, scrolling);
+      record(
+        `${what} cpu-x${slowdown}: average ${average.toFixed(1)} ms (${(1000 / average).toFixed(0)} fps), median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms`,
+      );
+      expect(median).toBeLessThan(17.5); // 60 frames per second
+      expect(average).toBeLessThan(scrolling ? 20 : 18);
+    });
+  }
 }
 
 test('loads fast on a simulated 4G phone, without layout shift', async ({ page, expectedErrors }) => {

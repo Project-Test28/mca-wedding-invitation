@@ -44,3 +44,27 @@ export function useSeen<T extends Element>(rootMargin = '0px'): [RefObject<T | n
   }, [seen, rootMargin]);
   return [ref, seen];
 }
+
+/** True while any part of the element is on the screen. */
+export function useOnScreen(ref: RefObject<Element | null>): boolean {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!ref.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => setVisible(entries.at(-1)?.isIntersecting ?? false));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return visible;
+}
+
+/** True while the visitor is in another tab or application. */
+export function useAway(): boolean {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const update = () => setAway(document.hidden);
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+  return away;
+}

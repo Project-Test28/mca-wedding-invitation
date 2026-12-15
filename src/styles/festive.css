@@ -1,0 +1,367 @@
+/* The shield's two colours along the edges of the screen ------------------------- */
+.rails {
+  position: fixed;
+  z-index: 45; /* above the sections and the bottom bar, which keep their content clear of it */
+  inset: 0;
+  pointer-events: none;
+}
+.rail {
+  position: absolute;
+  inset-block: 0;
+  width: var(--edge);
+}
+/* Physical sides on purpose: as on the shield, whatever the direction of the text. */
+.rail--green {
+  left: var(--safe-left);
+  background:
+    var(--thread-gold) right / var(--thread) 100% no-repeat,
+    linear-gradient(to right, #04855a, var(--mca-green) 45%) left / var(--rail) 100% no-repeat;
+}
+.rail--red {
+  right: var(--safe-right);
+  background:
+    var(--thread-gold) left / var(--thread) 100% no-repeat,
+    linear-gradient(to left, #ee3b41, var(--mca-red) 45%) right / var(--rail) 100% no-repeat;
+}
+
+/* Opening screen: wider, with a soft light spreading inwards */
+.splash {
+  --rail: clamp(11px, 3vw, 22px);
+  --thread: 2px;
+  --edge: calc(var(--rail) + var(--thread)); /* again, because :root has already worked out its own */
+}
+.splash .rails {
+  position: absolute;
+  z-index: 0;
+}
+.splash .rail::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: clamp(30px, 10vw, 130px);
+  opacity: 0.8;
+}
+.splash .rail--green::after {
+  left: 100%;
+  background: linear-gradient(to right, #06935f, rgb(1 113 74 / 0.45) 30%, rgb(1 113 74 / 0));
+}
+.splash .rail--red::after {
+  right: 100%;
+  background: linear-gradient(to left, rgb(222 26 33 / 0.75), rgb(190 18 25 / 0.3) 38%, rgb(150 14 20 / 0));
+}
+
+/* Flags across the top of the invitation ------------------------------------------ */
+.bunting {
+  position: absolute;
+  z-index: 1;
+  top: env(safe-area-inset-top, 0px);
+  left: var(--safe-left);
+  right: var(--safe-right);
+  display: flex;
+  pointer-events: none;
+}
+.bunting__swag {
+  position: relative;
+  flex: 1 1 0;
+  container-type: inline-size;
+}
+.bunting__swag:nth-child(n + 3) {
+  display: none;
+}
+.bunting svg {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+}
+.bunting__swag:first-child circle:last-of-type,
+.bunting__swag:last-child circle:first-of-type {
+  display: none;
+}
+.flag {
+  position: absolute;
+  top: calc(var(--y) * 1cqw);
+  left: var(--x);
+  width: 13.5cqw;
+  height: 15.5cqw;
+  margin-left: -6.75cqw;
+  rotate: var(--lean);
+  transform-origin: 50% 0;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background:
+    linear-gradient(#f3df9c, #c79a3a) top / 100% 2px no-repeat,
+    linear-gradient(to right, var(--light) 0 50%, var(--dark) 50%);
+  animation: flutter 5.2s ease-in-out infinite alternate;
+}
+.flag--green {
+  --light: #0a8a5b;
+  --dark: #016443;
+}
+.flag--red {
+  --light: #e8343a;
+  --dark: #c4161c;
+}
+.flag--gold {
+  --light: #e9cd78;
+  --dark: #cda646;
+}
+.flag:nth-child(2) {
+  animation-duration: 6.1s;
+  animation-delay: -2.3s;
+}
+.flag:nth-child(3) {
+  animation-duration: 4.7s;
+  animation-delay: -3.6s;
+}
+.flag:nth-child(4) {
+  animation-duration: 5.7s;
+  animation-delay: -1.2s;
+}
+.flag:nth-child(5) {
+  animation-duration: 6.6s;
+  animation-delay: -4.4s;
+}
+.bunting__swag:nth-child(even) .flag {
+  animation-delay: -7.9s;
+}
+@keyframes flutter {
+  from {
+    transform: rotate(-6deg) skewX(-3deg);
+  }
+  to {
+    transform: rotate(6deg) skewX(3deg);
+  }
+}
+@media (min-width: 700px) {
+  .bunting__swag:nth-child(n) {
+    display: block;
+  }
+}
+@media (min-width: 700px) and (max-width: 999px) {
+  .bunting__swag:nth-child(n + 5) {
+    display: none;
+  }
+}
+
+/* Falling hearts, confetti, ribbons and sparks --------------------------------------- */
+.falling {
+  position: fixed;
+  z-index: 0; /* above the paper of every section, below everything written on it (z-index 1) */
+  inset: 0 0 calc(var(--bar) + var(--safe-bottom));
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  animation: falling-in 2.4s ease-out;
+}
+.piece {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: var(--w);
+  opacity: 0; /* until Festive.tsx sends it on its way */
+}
+.piece svg,
+.piece img {
+  width: 100%;
+}
+.piece--red {
+  color: #d9232a;
+}
+.piece--green {
+  color: #0b8458;
+}
+.piece--gold {
+  color: #cfa748;
+}
+.piece--heart {
+  --w: 17px;
+}
+.piece--paper {
+  --w: 8px;
+}
+.piece--ribbon {
+  --w: 11px;
+}
+.piece--spark {
+  --w: 15px;
+}
+.piece--logo {
+  --w: 21px;
+}
+
+/* Along the two sides only, clear of the text in the middle. */
+.piece:nth-child(1) {
+  --x: 5%;
+}
+.piece:nth-child(2) {
+  --x: 91%;
+}
+.piece:nth-child(3) {
+  --x: 9%;
+}
+.piece:nth-child(4) {
+  --x: 86%;
+}
+.piece:nth-child(5) {
+  --x: 93%;
+}
+.piece:nth-child(6) {
+  --x: 7%;
+}
+.piece:nth-child(7) {
+  --x: 10%;
+}
+.piece:nth-child(8) {
+  --x: 88%;
+}
+.piece:nth-child(9) {
+  --x: 85%;
+}
+.piece:nth-child(10) {
+  --x: 94%;
+}
+.piece:nth-child(11) {
+  --x: 3.5%;
+}
+.piece:nth-child(12) {
+  --x: 6%;
+}
+.piece:nth-child(13) {
+  --x: 90%;
+}
+.piece:nth-child(14) {
+  --x: 12%;
+}
+.piece:nth-child(15) {
+  --x: 80%;
+}
+.piece:nth-child(16) {
+  --x: 21%;
+}
+.piece:nth-child(17) {
+  --x: 96%;
+}
+.piece:nth-child(18) {
+  --x: 2.6%;
+}
+.piece:nth-child(19) {
+  --x: 76%;
+}
+.piece:nth-child(20) {
+  --x: 16%;
+}
+.piece:nth-child(21) {
+  --x: 83%;
+}
+.piece:nth-child(22) {
+  --x: 24%;
+}
+.piece:nth-child(23) {
+  --x: 73%;
+}
+.piece--logo {
+  --x: 89%;
+}
+
+/* A phone shows 14 pieces at most: the first 13 and the logo. */
+@media (max-width: 999px) {
+  .piece:nth-child(n + 14):not(.piece--logo) {
+    display: none;
+  }
+}
+@media (min-width: 1000px) {
+  .piece--heart {
+    --w: 21px;
+  }
+  .piece--paper {
+    --w: 10px;
+  }
+  .piece--ribbon {
+    --w: 13px;
+  }
+  .piece--spark {
+    --w: 18px;
+  }
+  .piece--logo {
+    --w: 24px;
+  }
+}
+
+/* Opening screen: six pieces, pale, at the sides only. They leave when the logo bursts. */
+.falling--light {
+  position: absolute;
+  inset: 0;
+}
+
+@keyframes falling-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Flags rest behind another tab, during the burst of the logo, and where nobody sees them. */
+.is-away .flag,
+.invite:not([data-festive]) .flag,
+.bunting:not([data-seen]) .flag {
+  animation-play-state: paused;
+}
+
+/* Reduced motion: the flags hang still, and a few pieces rest around the first screen and scroll away with it. */
+@media (prefers-reduced-motion: reduce) {
+  .falling,
+  .flag,
+  .piece {
+    animation: none !important;
+  }
+  .falling:not(.falling--light) {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 100vh;
+  }
+  .piece {
+    opacity: 0.7;
+  }
+  .piece--logo,
+  .piece:nth-child(n + 12) {
+    display: none;
+  }
+  .piece:nth-child(1) {
+    top: 17%;
+    rotate: -14deg;
+  }
+  .piece:nth-child(2) {
+    top: 26%;
+    rotate: 30deg;
+  }
+  .piece:nth-child(3) {
+    top: 37%;
+  }
+  .piece:nth-child(4) {
+    top: 41%;
+    rotate: 18deg;
+  }
+  .piece:nth-child(5) {
+    top: 56%;
+    rotate: 12deg;
+  }
+  .piece:nth-child(6) {
+    top: 60%;
+    rotate: -24deg;
+  }
+  .piece:nth-child(7) {
+    top: 74%;
+    rotate: -16deg;
+  }
+  .piece:nth-child(8) {
+    top: 70%;
+  }
+  .piece:nth-child(9) {
+    top: 82%;
+    rotate: 10deg;
+  }
+  .piece:nth-child(10) {
+    top: 16%;
+  }
+  .piece:nth-child(11) {
+    top: 83%;
+    rotate: 40deg;
+  }
+}

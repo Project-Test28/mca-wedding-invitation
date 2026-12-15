@@ -23,15 +23,6 @@ export function getDateParts(iso: string = wedding.startsAt, timeZone: string = 
   };
 }
 
-/** 18:30 -> { clock: '6:30', period: 'مساءً' } */
-export function formatClock(time: string): { clock: string; period: string } {
-  const [hours = 0, minutes = 0] = time.split(':').map(Number);
-  return {
-    clock: `${hours % 12 || 12}:${String(minutes).padStart(2, '0')}`,
-    period: hours >= 12 ? 'مساءً' : 'صباحًا',
-  };
-}
-
 const STEPS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 31_536_000],
   ['month', 2_592_000],
