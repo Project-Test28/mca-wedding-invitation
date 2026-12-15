@@ -1,0 +1,53 @@
+# dependencies
+node_modules/
+
+# builds & reports
+dist/
+dist-ssr/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+delivery/
+
+# local environment & tool config (never commit)
+.env
+.env.local
+.env.*.local
+.env.local.bak
+.mcp.json
+.mcp.json.bak
+*.local
+
+# editors & OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+
+dist-*/
+supabase/.temp/
+
+# npm ci needs the lock file, even when a global gitignore excludes it
+!package-lock.json
+
+# internal documents: they stay on this computer (this list is also read by scripts/package-delivery.mjs)
+/00_START_HERE_AR.md
+/PROMPT_1_BUILD.md
+/PROMPT_2_DEPLOY.md
+/CLAUDE.md
+/PROGRESS.md
+/FINAL_REPORT_AR.md
+/ACTION_REQUIRED_AR.md
+/DEPLOY_REPORT_AR.md
+/docs/ORIGINAL_BRIEF_AR.md
+/docs/MASTER_SPEC.md
+/documentation/DESIGN_REVIEW_AR.md
+/documentation/TEST_REPORT_AR.md
+
+# filled copies with private values
+*.local.sql

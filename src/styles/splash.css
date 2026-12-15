@@ -1,0 +1,280 @@
+.burst-canvas {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  width: 100vw;
+  height: 100%;
+  pointer-events: none;
+}
+.splash {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse 120% 90% at 50% 46%, transparent 40%, rgb(0 18 12 / 0.72) 100%),
+    radial-gradient(circle at 50% 46%, var(--mca-green) 0%, var(--mca-green-deep) 46%, var(--mca-green-night) 100%);
+  color: var(--ivory);
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  --corner: clamp(138px, 37vw, 290px);
+  --corner-inset: 6px;
+}
+.splash .corner {
+  opacity: 0.92;
+}
+.splash__content {
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+.splash__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--mca-gold);
+  font-family: var(--font-display);
+  font-size: clamp(1.1rem, 4.6vw, 1.35rem);
+  font-weight: 600;
+}
+.splash__eyebrow::before,
+.splash__eyebrow::after {
+  content: '';
+  width: 34px;
+  height: 1px;
+  background: linear-gradient(to left, transparent, var(--mca-gold));
+}
+.splash__eyebrow::after {
+  transform: scaleX(-1);
+}
+.splash__welcome {
+  max-width: 16em;
+  font-family: var(--font-names);
+  font-size: clamp(1.55rem, 6.6vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.75;
+}
+.splash__stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(290px, 80vw, 450px);
+  aspect-ratio: 1;
+  margin-block: clamp(10px, 2.4svh, 26px);
+}
+.splash__halo {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(246 224 154 / 0.5) 0%, rgb(222 191 99 / 0.2) 42%, transparent 70%);
+  animation: breathe 4.6s ease-in-out infinite;
+}
+.splash__ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: spin 90s linear infinite;
+}
+.splash__button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 40px;
+  background: none;
+  transition: transform 0.12s ease-in;
+}
+.splash__button:focus-visible {
+  outline: 2px solid var(--mca-gold);
+  outline-offset: 4px;
+  border-radius: 40px;
+}
+.splash__logo {
+  width: clamp(170px, 46vw, 260px);
+  filter: drop-shadow(0 16px 24px rgb(0 20 13 / 0.5));
+}
+.splash__hint {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--ivory);
+  font-size: 1.0625rem;
+  opacity: 0;
+  transition: opacity 0.5s var(--ease);
+}
+.splash__hint[data-ready] {
+  opacity: 1;
+}
+.splash__pulse {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mca-gold);
+}
+.splash__pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--mca-gold);
+  border-radius: 50%;
+  animation: pulse 2s ease-out infinite;
+}
+
+/* Short screens (small phones with the browser bars showing, or landscape) */
+@media (max-height: 700px) {
+  .splash__stage {
+    width: clamp(230px, 50vh, 340px);
+  }
+  .splash__logo {
+    width: clamp(116px, 27vh, 190px);
+  }
+}
+
+/* Golden dust: twelve points, transform and opacity only */
+.splash__dust {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.splash__dust i {
+  position: absolute;
+  bottom: -8px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #f6e09a, rgb(222 191 99 / 0.2));
+  opacity: 0;
+  animation: float-up 15s linear infinite;
+}
+.splash__dust i:nth-child(1) {
+  left: 8%;
+  animation-delay: -1s;
+}
+.splash__dust i:nth-child(2) {
+  left: 19%;
+  animation-delay: -9s;
+  animation-duration: 18s;
+}
+.splash__dust i:nth-child(3) {
+  left: 27%;
+  animation-delay: -4s;
+  animation-duration: 13s;
+}
+.splash__dust i:nth-child(4) {
+  left: 36%;
+  animation-delay: -12s;
+  animation-duration: 20s;
+}
+.splash__dust i:nth-child(5) {
+  left: 44%;
+  animation-delay: -6s;
+  animation-duration: 17s;
+}
+.splash__dust i:nth-child(6) {
+  left: 53%;
+  animation-delay: -14s;
+}
+.splash__dust i:nth-child(7) {
+  left: 61%;
+  animation-delay: -3s;
+  animation-duration: 19s;
+}
+.splash__dust i:nth-child(8) {
+  left: 68%;
+  animation-delay: -10s;
+  animation-duration: 14s;
+}
+.splash__dust i:nth-child(9) {
+  left: 77%;
+  animation-delay: -7s;
+  animation-duration: 21s;
+}
+.splash__dust i:nth-child(10) {
+  left: 85%;
+  animation-delay: -13s;
+  animation-duration: 16s;
+}
+.splash__dust i:nth-child(11) {
+  left: 91%;
+  animation-delay: -5s;
+  animation-duration: 18s;
+}
+.splash__dust i:nth-child(12) {
+  left: 14%;
+  animation-delay: -15s;
+  animation-duration: 22s;
+}
+
+/* From tap to burst */
+.splash__eyebrow,
+.splash__welcome,
+.splash__hint,
+.splash__halo,
+.splash__ring {
+  transition:
+    opacity 0.35s ease-out,
+    scale 0.5s ease-out;
+}
+.splash[data-stage='pressed'] .splash__button {
+  transform: scale(0.92);
+}
+.splash[data-stage='shattered'] .splash__button {
+  visibility: hidden;
+}
+.splash[data-stage='shattered'] :is(.splash__eyebrow, .splash__welcome, .splash__hint, .splash__halo, .splash__ring) {
+  opacity: 0;
+}
+.splash[data-stage='shattered'] .splash__ring {
+  scale: 1.35;
+}
+
+/* Reduced motion: a quiet cross-fade with three still hearts */
+.splash[data-stage='fading'] {
+  z-index: 70;
+  opacity: 0;
+  transition: opacity 0.35s ease !important;
+}
+.splash__still {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+}
+.splash__still .heart-mark {
+  width: 34px;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.62;
+    transform: scale(1.07);
+  }
+}
+@keyframes pulse {
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+@keyframes float-up {
+  12% {
+    opacity: 0.75;
+  }
+  82% {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(26px, -104vh, 0);
+  }
+}

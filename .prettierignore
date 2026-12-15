@@ -1,0 +1,9 @@
+dist
+dist-*
+delivery
+node_modules
+package-lock.json
+src/lib/database.types.ts
+*.md
+*.sql
+scripts/setup-kit.mjs

@@ -1,0 +1,36 @@
+:root {
+  --mca-green: #01714a;
+  --mca-green-deep: #024a33;
+  --mca-green-night: #012a1d;
+  --mca-red: #de1a21;
+  --mca-red-ink: #a8141a;
+  --mca-gold: #debf63;
+  --mca-gold-deep: #a8822e;
+  /* Small gold text on ivory needs more contrast than --mca-gold-deep offers (5.6:1 here). */
+  --gold-ink: #7d5e1c;
+
+  --ivory: #fbf7ee;
+  --cream: #f4ecdc;
+  --paper: #efe4cf;
+  --card: #fffcf5;
+  --ink: #12261d;
+  --ink-soft: #3f5348;
+
+  --line: rgb(168 130 46 / 0.38);
+  --line-soft: rgb(168 130 46 / 0.2);
+  --shadow: 0 1px 2px rgb(60 44 12 / 0.05), 0 14px 34px -18px rgb(60 44 12 / 0.28);
+
+  --font-names: 'Aref Ruqaa', 'Amiri', 'El Messiri', serif;
+  --font-quran: 'Amiri Quran', 'Amiri', 'El Messiri', serif;
+  --font-display: 'El Messiri', 'Amiri', serif;
+  --font-body: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
+
+  --page: 1080px;
+  --gutter: clamp(16px, 4.6vw, 40px);
+  --section: clamp(68px, 11vw, 124px);
+  --radius: 14px;
+  --bar: 64px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ease: cubic-bezier(0.22, 0.7, 0.2, 1);
+  --grain: none;
+}

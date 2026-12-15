@@ -1,0 +1,58 @@
+.og {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 1200px;
+  height: 630px;
+  overflow: hidden;
+  background: radial-gradient(ellipse 70% 90% at 50% 48%, #04714b, var(--mca-green-deep) 55%, var(--mca-green-night));
+  color: var(--ivory);
+  text-align: center;
+  --corner: 236px;
+  --corner-inset: 20px;
+}
+.og__frame {
+  position: absolute;
+  inset: 20px;
+  border: 2px solid rgb(222 191 99 / 0.75);
+  outline: 1px solid rgb(222 191 99 / 0.4);
+  outline-offset: -9px;
+}
+.og img {
+  width: 98px;
+  filter: drop-shadow(0 10px 18px rgb(0 20 13 / 0.5));
+}
+.og__label {
+  margin-top: 8px;
+  color: var(--mca-gold);
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.og__groom,
+.og__bride {
+  font-family: var(--font-names);
+  font-weight: 700;
+}
+.og__groom {
+  margin-top: 20px;
+  font-size: 92px;
+  line-height: 1.4;
+}
+.og .flourish {
+  width: 400px;
+}
+.og__bride {
+  color: #f3df9c;
+  font-size: 54px;
+  line-height: 1.75;
+}
+.og__date {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1.5;
+}
